@@ -6,19 +6,19 @@
   (update state key assoc :selection event))
 
 (defn- set-help-ui-filter-term [state {:keys [key ^KeyEvent fx/event]}]
-  (let [ch (.getCharacter event)]
+  (let [code (.getCode event)]
     (cond
-      (and (= 1 (count ch)) (#{127 27} (int (first ch))))
+      (#{KeyCode/ESCAPE KeyCode/DELETE} code)
       (update state key assoc :filter-term "")
 
-      (= ch "\b")
+      (= code KeyCode/BACK_SPACE)
       (update-in state [key :filter-term] #(cond-> % (pos? (count %)) (subs 0 (dec (count %)))))
 
-      (= ch "\t")
+      (= code KeyCode/TAB)
       state
 
-      (re-matches #"^[a-zA-Z0-9:/\-.+!@#$%^&*()-={}\[\]<>?,/\\'\"]$" ch)
-      (update-in state [key :filter-term] str (.getCharacter event))
+      (re-matches #"^[a-zA-Z0-9:/\-.+!@#$%^&*()-={}\[\]<>?,/\\'\"]$" (.getText event))
+      (update-in state [key :filter-term] str (.getText event))
 
       :else
       state)))
@@ -31,7 +31,7 @@
                :props {:selected-item selection
                        :on-selected-item-changed {:fn #'set-help-ui-selection :key key}}
                :desc {:fx/type :list-view
-                      :on-key-typed {:fn #'set-help-ui-filter-term :key key}
+                      :on-key-pressed {:fn #'set-help-ui-filter-term :key key}
                       :items items}}
               {:fx/type :label
                :visible (boolean (seq filter-term))
