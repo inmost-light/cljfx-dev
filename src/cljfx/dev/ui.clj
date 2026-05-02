@@ -5,6 +5,9 @@
 (defn- set-help-ui-selection [state {:keys [key fx/event]}]
   (update state key assoc :selection event))
 
+(defn- toggle-always-on-top [state _]
+  (update state :on-top? not))
+
 (defn- set-help-ui-filter-term [state {:keys [key ^KeyEvent fx/event]}]
   (let [code (.getCode event)]
     (cond
@@ -152,16 +155,16 @@
 
               :else
               (throw (ex-info "Invalid syntax" {:syntax syntax}))))]
-   (-> props
-       (dissoc :syntax :key :hover)
-       (assoc
-         :fx/type :scroll-pane
-         :content
-         {:fx/type :text-flow
-          :padding 5
-          :children (apply-syntax syntax [])}))))
+    (-> props
+        (dissoc :syntax :key :hover)
+        (assoc
+          :fx/type :scroll-pane
+          :content
+          {:fx/type :text-flow
+           :padding 5
+           :children (apply-syntax syntax [])}))))
 
-(defn- help-ui-view [{:keys [registry type prop type-hover prop-hover]}]
+(defn- help-ui-view [{:keys [registry type prop type-hover prop-hover on-top?]}]
   (let [filtered-type-map (process-filter-selection type (keys (:types registry)))
         selected-type (:selection filtered-type-map)
         selected-props (-> registry :props (get selected-type))
@@ -173,72 +176,80 @@
      :showing true
      :title "cljfx/dev"
      :width 900
+     :always-on-top on-top?
      :scene
      {:fx/type :scene
       :stylesheets [(::css/url help-ui-css)]
-      :root {:fx/type :grid-pane
-             :style {:-fx-background-color "#ccc"}
-             :column-constraints [{:fx/type :column-constraints
-                                   :min-width 150
-                                   :max-width 150}
-                                  {:fx/type :column-constraints
-                                   :hgrow :always}]
-             :row-constraints [{:fx/type :row-constraints
-                                :min-height 100
-                                :max-height 100}
-                               {:fx/type :row-constraints
-                                :vgrow :always}]
-             :children [(assoc filtered-type-map
-                          :grid-pane/column 0
-                          :grid-pane/row 0
-                          :grid-pane/row-span 2
-                          :fx/type help-list-view
-                          :key :type)
-                        {:fx/type help-ui-syntax-view
-                         :grid-pane/column 1
-                         :grid-pane/row 0
-                         :key :type-hover
-                         :hover type-hover
-                         :syntax (if selected-type
-                                   (let [type-map (get (:types registry) selected-type)]
-                                     (str "Cljfx type: " selected-type
-                                          (when (symbol? (:of type-map))
-                                            (str "\nInstance class: " (:of type-map)))
-                                          (when (:req type-map)
-                                            (if (set? (:req type-map))
-                                              (str "\nRequired props, either:\n"
-                                                   (str/join "\n" (for [req (:req type-map)]
-                                                                    (str "- " (str/join ", " (sort req))))))))
-                                          (when (and (not selected-props) (:spec type-map))
-                                            (str "\nSpec: " (pr-str (s/describe (:spec type-map)))))))
-                                   "")}
-                        {:fx/type :tab-pane
-                         :grid-pane/row 1
-                         :grid-pane/column 1
-                         :tabs
-                         [{:fx/type :tab
-                           :text "Props"
-                           :closable false
-                           :content {:fx/type :h-box
-                                     :children [{:fx/type ext-recreate-on-key-changed
-                                                 :key selected-type
-                                                 :desc (assoc filtered-prop-map :fx/type help-list-view :key :prop)}
-                                                {:fx/type help-ui-syntax-view
-                                                 :h-box/hgrow :always
-                                                 :key :prop-hover
-                                                 :hover prop-hover
-                                                 :syntax (if selected-prop
-                                                           (long-prop-help-syntax selected-prop)
-                                                           "")}]}}
-                          {:fx/type :tab
-                           :text "Javadoc"
-                           :disable (nil? javadoc)
-                           :closable false
-                           :content {:fx/type :web-view
-                                     :url (str javadoc-prefix javadoc)}}]}]}}}))
+      :root {:fx/type :stack-pane
+             :children [{:fx/type :grid-pane
+                         :style {:-fx-background-color "#ccc"}
+                         :column-constraints [{:fx/type :column-constraints
+                                               :min-width 150
+                                               :max-width 150}
+                                              {:fx/type :column-constraints
+                                               :hgrow :always}]
+                         :row-constraints [{:fx/type :row-constraints
+                                            :min-height 100
+                                            :max-height 100}
+                                           {:fx/type :row-constraints
+                                            :vgrow :always}]
+                         :children [(assoc filtered-type-map
+                                      :grid-pane/column 0
+                                      :grid-pane/row 0
+                                      :grid-pane/row-span 2
+                                      :fx/type help-list-view
+                                      :key :type)
+                                    {:fx/type help-ui-syntax-view
+                                     :grid-pane/column 1
+                                     :grid-pane/row 0
+                                     :key :type-hover
+                                     :hover type-hover
+                                     :syntax (if selected-type
+                                               (let [type-map (get (:types registry) selected-type)]
+                                                 (str "Cljfx type: " selected-type
+                                                      (when (symbol? (:of type-map))
+                                                        (str "\nInstance class: " (:of type-map)))
+                                                      (when (:req type-map)
+                                                        (if (set? (:req type-map))
+                                                          (str "\nRequired props, either:\n"
+                                                               (str/join "\n" (for [req (:req type-map)]
+                                                                                (str "- " (str/join ", " (sort req))))))))
+                                                      (when (and (not selected-props) (:spec type-map))
+                                                        (str "\nSpec: " (pr-str (s/describe (:spec type-map)))))))
+                                               "")}
+                                    {:fx/type :tab-pane
+                                     :grid-pane/row 1
+                                     :grid-pane/column 1
+                                     :tabs
+                                     [{:fx/type :tab
+                                       :text "Props"
+                                       :closable false
+                                       :content {:fx/type :h-box
+                                                 :children [{:fx/type ext-recreate-on-key-changed
+                                                             :key selected-type
+                                                             :desc (assoc filtered-prop-map :fx/type help-list-view :key :prop)}
+                                                            {:fx/type help-ui-syntax-view
+                                                             :h-box/hgrow :always
+                                                             :key :prop-hover
+                                                             :hover prop-hover
+                                                             :syntax (if selected-prop
+                                                                       (long-prop-help-syntax selected-prop)
+                                                                       "")}]}}
+                                      {:fx/type :tab
+                                       :text "Javadoc"
+                                       :disable (nil? javadoc)
+                                       :closable false
+                                       :content {:fx/type :web-view
+                                                 :url (str javadoc-prefix javadoc)}}]}]}
+                        {:fx/type :check-box
+                         :stack-pane/alignment :top-right
+                         :text "Always on top"
+                         :on-selected-changed {:fn #'toggle-always-on-top}
+                         :selected on-top?}]}}}))
 
 (defn- launch-help-ui! []
   (let [state (atom {:registry @registry
+                     :on-top? false
                      :type {:selection nil
                             :filter-term ""}
                      :prop {:selection nil
